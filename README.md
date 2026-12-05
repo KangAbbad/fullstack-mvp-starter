@@ -8,23 +8,16 @@ Suitable for any fullstack web application: SaaS products, marketplaces, public 
 
 ## Quick Start
 
-### Step 0 (Automatic): Required Editor Plugins (Antigravity & Cursor)
+### Step 0 (Automatic): Required Antigravity Plugins
 
 When scaffolding, the CLI automatically ensures the required Antigravity plugins — **`fullstack-mvp-kit`** (including `tactile-design`) and **`antislop`** — are installed in `~/.gemini/config/plugins/`.
 
-You can also install or update plugins explicitly for **Antigravity**, **Cursor**, or **both** using `--target <antigravity|cursor|all>` (isolated per editor with zero cross-contamination):
+You can also install or update them explicitly (`plugin/` + `antislop` → `~/.gemini/config/plugins/`):
 
 ```bash
-# Antigravity (default): plugin/ + antislop → ~/.gemini/config/plugins/
-bunx github:KangAbbad/fullstack-mvp install-plugin --target antigravity
+bunx github:KangAbbad/fullstack-mvp install-plugin
 bunx github:KangAbbad/fullstack-mvp update-plugin --check --all
-
-# Cursor: plugin-cursor/ → ~/.cursor/plugins/local/fullstack-mvp-kit-cursor
-bunx github:KangAbbad/fullstack-mvp install-plugin --target cursor
-bunx github:KangAbbad/fullstack-mvp update-plugin --target cursor
-
-# Both editors
-bunx github:KangAbbad/fullstack-mvp update-plugin --target all
+bunx github:KangAbbad/fullstack-mvp update-plugin --all
 ```
 
 Manual `agy` fallback for Antigravity:
@@ -78,7 +71,7 @@ bunx github:KangAbbad/fullstack-mvp my-saas --locale en --type saas --yes --no-g
 bunx github:KangAbbad/fullstack-mvp --help
 
 # Check or update installed plugins from GitHub
-bunx github:KangAbbad/fullstack-mvp update-plugin --check --target all
+bunx github:KangAbbad/fullstack-mvp update-plugin --check --all
 bunx github:KangAbbad/fullstack-mvp update-plugin --all
 
 # Sync infrastructure files into an existing downstream project

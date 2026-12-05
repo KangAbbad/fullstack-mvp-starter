@@ -30,10 +30,11 @@ flowchart LR
 
 See [ADR 0006](./adr/0006-bff-httponly-auth-session.md) (supersedes the ADR 0002 client-to-cookie sync bridge).
 
-## Runtime RLS & First-Organization Onboarding
+## Runtime RLS & Explicit Tenant Onboarding
 
 - **Scoped `withRlsContext` transactions:** Every user-scoped and organization-scoped Drizzle query in `apps/api` runs inside a transaction executing `SELECT set_config('request.jwt.claims', json_build_object('sub', userId, 'role', 'authenticated')::text, true)` and `SET LOCAL role = 'authenticated'`.
-- **Narrow privileged boundary:** Owner-level database queries are strictly isolated to `auth.users` member provisioning and automatic personal workspace creation (`owner` membership) on the first authenticated `/me` lookup when a newly signed-up user has zero memberships. Additional organizations can be created via `POST /organizations`.
+- **Two-path Owner/Member onboarding:** Roles (`owner`, `admin`, `viewer`) live on `public.memberships` (`UNIQUE(organization_id, user_id)`), never on the global user account, so one account can hold `owner` in one organization and `admin` or `viewer` in another. Newly registered users start with zero memberships (`GET /me` returns `memberships: []` and `activeOrganizationId: null` without auto-provisioning a personal workspace) until they create an organization via `POST /organizations` (`owner`) or join an existing organization via invitation or member provisioning. See [ADR 0009](./adr/0009-explicit-owner-member-tenant-onboarding.md).
+- **Narrow privileged boundary:** Owner-level database queries are strictly isolated to `auth.users` member provisioning and explicit `POST /organizations` bootstrap (`bootstrapOrganization`, creating the organization and initial `owner` membership inside a single transaction).
 - **Domain-neutral baseline:** The `organizations` table contains core identity columns only (no finance-specific `currency` or `currency_scale` columns). See [ADR 0007](./adr/0007-domain-neutral-schema-and-bilingual-i18n.md).
 
 ## Database & Storage
@@ -53,3 +54,5 @@ See [ADR 0006](./adr/0006-bff-httponly-auth-session.md) (supersedes the ADR 0002
 - [ADR 0005: Cloudflare Staging Env & CI/CD Isolation](./adr/0005-cloudflare-staging-env-and-cicd-isolation.md)
 - [ADR 0006: BFF HttpOnly Auth Session](./adr/0006-bff-httponly-auth-session.md)
 - [ADR 0007: Domain-Neutral Schema & Bilingual i18n](./adr/0007-domain-neutral-schema-and-bilingual-i18n.md)
+- [ADR 0008: API Worker Auth BFF](./adr/0008-api-worker-auth-bff.md)
+- [ADR 0009: Explicit Owner/Member Tenant Onboarding](./adr/0009-explicit-owner-member-tenant-onboarding.md)

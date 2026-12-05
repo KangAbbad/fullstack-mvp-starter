@@ -164,42 +164,11 @@ async function deleteAvatarObjectSafely({
 
 export const meRoutes = new Hono<ApiEnv>()
 
-/**
- * First authenticated lookup of a user with zero memberships provisions a default personal
- * organization with an `owner` membership, so new signups never hit a dead end.
- */
-async function ensureOnboardedPrincipal(
-  c: Context<ApiEnv>,
-  principal: MeResponseDTO,
-): Promise<MeResponseDTO> {
-  if (principal.memberships.length > 0) return principal
-
-  const repository = c.var.repository
-  if (!repository) return principal
-
-  const created = await repository.ensureDefaultOrganization(
-    principal.user.id,
-    messagesOf(c).organization.defaultWorkspaceName,
-    actorFromContext(c),
-  )
-  if (!created) return principal
-
-  invalidatePrincipalCache(principal.user.id)
-  const onboarded: MeResponseDTO = {
-    ...principal,
-    memberships: [created.membership],
-    activeOrganizationId: principal.activeOrganizationId ?? created.activeOrganizationId,
-  }
-  c.set('principal', onboarded)
-  return onboarded
-}
-
 meRoutes.get(mePath, async (c) => {
   const auth = await authenticatePrincipal(c)
   if (!auth.ok) return auth.response
 
-  const principal = await ensureOnboardedPrincipal(c, auth.principal)
-  const body = MeResponseDTOSchema.safeParse(principal)
+  const body = MeResponseDTOSchema.safeParse(auth.principal)
   if (!body.success) {
     return c.json(errorBody('internal_error', messagesOf(c).api.internal), 500)
   }

@@ -40,77 +40,42 @@ beforeEach(() => {
   vi.mocked(invalidatePrincipalCache).mockClear()
 })
 
-describe('first-organization onboarding on GET /me', () => {
-  it('creates a default personal organization with an owner membership when there are none', async () => {
+describe('GET /me explicit onboarding state', () => {
+  it('returns empty memberships without auto-provisioning an organization for a new user', async () => {
     const principal = makePrincipal()
     const repository = createMemoryRepository({
       users: [{ userId: principal.user.id, email: principal.user.email, fullName: 'New User' }],
     })
-    const ensure = vi.spyOn(repository, 'ensureDefaultOrganization')
+    const createOrg = vi.spyOn(repository, 'createOrganization')
 
     const res = await appFor(principal, repository).request('/me', { headers: authorization })
 
     expect(res.status).toBe(200)
     const body = (await res.json()) as MeResponseDTO
-    expect(ensure).toHaveBeenCalledWith(
-      principal.user.id,
-      getMessages('id').organization.defaultWorkspaceName,
-      expect.objectContaining({ userId: principal.user.id }),
-    )
-    expect(body.memberships).toHaveLength(1)
-    expect(body.memberships[0]).toMatchObject({
-      organizationName: 'Ruang Kerja Pribadi',
-      role: 'owner',
-    })
-    expect(body.activeOrganizationId).toBe(body.memberships[0]?.organizationId)
-    expect(invalidatePrincipalCache).toHaveBeenCalledWith(principal.user.id)
+    expect(createOrg).not.toHaveBeenCalled()
+    expect(body.memberships).toEqual([])
+    expect(body.activeOrganizationId).toBeNull()
+    expect(invalidatePrincipalCache).not.toHaveBeenCalled()
   })
 
-  it('localizes the default workspace name from APP_LOCALE', async () => {
-    const principal = makePrincipal()
-    const repository = createMemoryRepository({
-      users: [{ userId: principal.user.id, email: principal.user.email }],
-    })
-
-    const res = await appFor(principal, repository).request(
-      '/me',
-      { headers: authorization },
-      { APP_LOCALE: 'en' },
-    )
-
-    const body = (await res.json()) as MeResponseDTO
-    expect(body.memberships[0]?.organizationName).toBe('Personal Workspace')
-  })
-
-  it('does not create anything when the user already has a membership', async () => {
+  it('returns existing memberships unchanged without calling createOrganization', async () => {
     const organizationId = randomUUID()
     const principal = makePrincipal({
       memberships: [{ organizationId, organizationName: 'Existing', role: 'viewer' }],
       activeOrganizationId: organizationId,
     })
     const repository = createMemoryRepository()
-    const ensure = vi.spyOn(repository, 'ensureDefaultOrganization')
+    const createOrg = vi.spyOn(repository, 'createOrganization')
 
     const res = await appFor(principal, repository).request('/me', { headers: authorization })
 
     expect(res.status).toBe(200)
-    expect(ensure).not.toHaveBeenCalled()
-    expect(((await res.json()) as MeResponseDTO).memberships).toHaveLength(1)
-  })
-
-  it('is idempotent: the repository never creates a second default organization', async () => {
-    const principal = makePrincipal()
-    const repository = createMemoryRepository({
-      users: [{ userId: principal.user.id, email: principal.user.email }],
-    })
-    const app = appFor(principal, repository)
-
-    const first = await app.request('/me', { headers: authorization })
-    expect(first.status).toBe(200)
-
-    await expect(
-      repository.ensureDefaultOrganization(principal.user.id, 'Another'),
-    ).resolves.toBeNull()
+    const body = (await res.json()) as MeResponseDTO
+    expect(createOrg).not.toHaveBeenCalled()
+    expect(body.memberships).toEqual([
+      { organizationId, organizationName: 'Existing', role: 'viewer' },
+    ])
+    expect(body.activeOrganizationId).toBe(organizationId)
   })
 })
 

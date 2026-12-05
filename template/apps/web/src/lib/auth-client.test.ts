@@ -9,7 +9,7 @@ import {
   signOut,
   signUp,
 } from './auth-client'
-import { LoginError } from './login'
+import { authFlowCopy, LoginError } from './login'
 
 const meBody = {
   user: {
@@ -228,5 +228,82 @@ describe('auth-client rate limit, context, and oauth flag', () => {
     expect(await fetchOauthGoogleEnabled()).toBe(true)
     spy.mockResolvedValueOnce(new Response('{}', { status: 500 }))
     expect(await fetchOauthGoogleEnabled()).toBe(false)
+  })
+})
+
+describe('auth-client 503 classification and non-login error copy', () => {
+  it('maps non-JSON and non-config 503 responses to network across signIn, signUp, and requestPasswordReset', async () => {
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response('Service Unavailable', {
+          status: 503,
+          headers: { 'Content-Type': 'text/plain' },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ code: 'database_unavailable', error: 'Database down' }), {
+          status: 503,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response('Worker "starter-app-api" not found.', {
+          status: 503,
+          headers: { 'Content-Type': 'text/plain' },
+        }),
+      )
+
+    await expect(signIn('sari@example.com', 'password12')).rejects.toMatchObject({
+      kind: 'network',
+    })
+    await expect(signUp('sari@example.com', 'password12')).rejects.toMatchObject({
+      kind: 'network',
+    })
+    await expect(requestPasswordReset('sari@example.com')).rejects.toMatchObject({
+      kind: 'network',
+    })
+  })
+
+  it('maps JSON 503 with code=config or configuration message to config', async () => {
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ code: 'config', error: 'Konfigurasi autentikasi belum lengkap.' }),
+          { status: 503, headers: { 'Content-Type': 'application/json' } },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ error: 'Authentication is not configured' }), {
+          status: 503,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ code: 'config', error: 'Authentication is not configured' }),
+          {
+            status: 503,
+            headers: { 'Content-Type': 'application/json' },
+          },
+        ),
+      )
+
+    await expect(signIn('sari@example.com', 'password12')).rejects.toMatchObject({ kind: 'config' })
+    await expect(signUp('sari@example.com', 'password12')).rejects.toMatchObject({ kind: 'config' })
+    await expect(requestPasswordReset('sari@example.com')).rejects.toMatchObject({ kind: 'config' })
+  })
+
+  it('uses signup-specific error message instead of login copy when signUp fails unexpectedly', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(JSON.stringify({ error: 'Unexpected failure' }), {
+        status: 500,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    )
+
+    await expect(signUp('sari@example.com', 'password12')).rejects.toMatchObject({
+      kind: 'unknown',
+      message: authFlowCopy.signupFailed,
+    } satisfies Partial<LoginError>)
   })
 })

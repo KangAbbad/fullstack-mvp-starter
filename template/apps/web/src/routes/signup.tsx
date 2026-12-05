@@ -10,7 +10,7 @@ import {
   authFieldErrors,
   authFlowCopy,
   authUi,
-  loginCopy,
+  LoginError,
   signupSchema,
   type AuthFieldErrors,
 } from '@/lib/login'
@@ -57,7 +57,11 @@ function SignupPage() {
         await navigate({ href: '/' })
       }
     } catch (error) {
-      setFormError(error instanceof Error ? error.message : loginCopy.unknown)
+      if (error instanceof LoginError && error.kind === 'unknown') {
+        setFormError(authFlowCopy.signupFailed)
+      } else {
+        setFormError(error instanceof Error ? error.message : authFlowCopy.signupFailed)
+      }
     } finally {
       setPending(false)
     }

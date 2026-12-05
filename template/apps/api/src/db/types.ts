@@ -166,18 +166,12 @@ export function buildAvatarFields(input: {
 }
 
 export type AppRepository = {
-  /** Creates an organization with the user as `owner`. Privileged first-organization bootstrap. */
+  /** Creates an organization with the user as `owner`. Privileged organization bootstrap. */
   createOrganization(
     userId: string,
     input: CreateOrganizationInput,
     actor?: AuditActor,
   ): Promise<OrganizationBootstrapResult>
-  /** Creates a default personal organization only when the user has zero memberships. */
-  ensureDefaultOrganization(
-    userId: string,
-    name: string,
-    actor?: AuditActor,
-  ): Promise<OrganizationBootstrapResult | null>
 
   getUserAvatar(userId: string): Promise<UserAvatarRecord | null>
   getOrganizationMemberAvatar(

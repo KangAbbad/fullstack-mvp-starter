@@ -64,6 +64,18 @@ function buildUpstreamHeaders(request: Request, incomingUrl: URL): Headers {
   return headers
 }
 
+const MISSING_WORKER_BODY_RE = /^Worker\s+"[^"]+"\s+not found\.$/
+
+export function isMissingLocalServiceBindingResponse(
+  response: Response,
+  bodyText: string,
+): boolean {
+  if (response.status !== 503) return false
+  const contentType = response.headers.get('content-type')?.toLowerCase() ?? ''
+  if (!contentType.includes('text/plain')) return false
+  return MISSING_WORKER_BODY_RE.test(bodyText.trim())
+}
+
 export async function fetchApiUpstream({
   path,
   method = 'GET',
@@ -92,7 +104,21 @@ export async function fetchApiUpstream({
 
   const apiBinding = apiBindingOverride ?? null
   if (apiBinding && typeof apiBinding.fetch === 'function') {
-    return apiBinding.fetch(new Request(`${SERVICE_BINDING_ORIGIN}${normalizedPath}`, init))
+    const response = await apiBinding.fetch(
+      new Request(`${SERVICE_BINDING_ORIGIN}${normalizedPath}`, init),
+    )
+    if (
+      response.status === 503 &&
+      (response.headers.get('content-type')?.toLowerCase() ?? '').includes('text/plain')
+    ) {
+      const bodyText = await response.clone().text()
+      if (isMissingLocalServiceBindingResponse(response, bodyText)) {
+        await response.body?.cancel().catch(() => {})
+        const origin = await resolveProxyApiOrigin(apiOriginOverride)
+        return fetch(`${origin}${normalizedPath}`, init)
+      }
+    }
+    return response
   }
 
   const origin = await resolveProxyApiOrigin(apiOriginOverride)

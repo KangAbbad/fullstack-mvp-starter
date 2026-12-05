@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
+  authFailureMessage,
+  authUiCatalog,
   classifyLoginError,
   classifyThrown,
   loginCallbackErrorMessage,
@@ -48,6 +50,9 @@ describe('login messages and classification', () => {
     expect(classifyLoginError({ message: 'Authentication is not configured', status: 503 })).toBe(
       'config',
     )
+    expect(classifyLoginError({ code: 'config', status: 503 })).toBe('config')
+    expect(classifyLoginError({ status: 503 })).toBe('network')
+    expect(classifyLoginError({ code: 'database_unavailable', status: 503 })).toBe('network')
     expect(classifyLoginError({ message: 'Failed to fetch', status: 0 })).toBe('network')
     expect(classifyLoginError({ message: 'Email not confirmed', status: 400 })).toBe('unknown')
     expect(classifyThrown(new TypeError('Failed to fetch'))).toBe('network')
@@ -139,5 +144,17 @@ describe('auth flow schemas', () => {
 
   it('forgot password copy does not reveal account existence', () => {
     expect(authFlowCopy.forgotSent).toContain('Jika email tersebut terdaftar')
+  })
+
+  it('uses neutral config copy and non-login fallback messages for signup and forgot-password', () => {
+    expect(authUiCatalog.id.config).not.toContain('Layanan masuk')
+    expect(authUiCatalog.en.config).not.toContain('Sign-in')
+    expect(authUiCatalog.id.signupFailed).not.toBe(authUiCatalog.id.unknown)
+    expect(authUiCatalog.en.signupFailed).not.toBe(authUiCatalog.en.unknown)
+    expect(authUiCatalog.id.forgotFailed).not.toBe(authUiCatalog.id.unknown)
+    expect(authUiCatalog.en.forgotFailed).not.toBe(authUiCatalog.en.unknown)
+    expect(authFailureMessage('unknown', 'signup')).toBe(authFlowCopy.signupFailed)
+    expect(authFailureMessage('unknown', 'forgot')).toBe(authFlowCopy.forgotFailed)
+    expect(authFailureMessage('unknown', 'login')).toBe(loginCopy.unknown)
   })
 })

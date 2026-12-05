@@ -1,6 +1,6 @@
 # 0001: Distribusi Plugin Multi-Editor Terisolasi Murni dan `sync-infra`
 
-- **Status**: Accepted
+- **Status**: Superseded in part by [0002](./0002-antigravity-only-plugin-distribution.md) (distribusi multi-editor `plugin-cursor/` dihentikan; `sync-infra` dan monorepo `plugin/` tetap berlaku)
 - **Date**: 2026-12-05
 
 ## Context

@@ -100,18 +100,18 @@ describeRls('PostgreSQL runtime RLS integration', () => {
     const repoA = createDrizzleRepository(instance.db, () => ({ userId: ownerA }))
     const repoB = createDrizzleRepository(instance.db, () => ({ userId: ownerB }))
 
-    const orgA = await repoA.ensureDefaultOrganization(ownerA, 'Workspace A', { userId: ownerA })
-    expect(orgA).not.toBeNull()
-    expect(orgA?.membership.role).toBe('owner')
+    // Newly registered user starts with zero memberships until explicit onboarding
+    const initialPrincipalA = await createDatabasePrincipalLookup(instance.db, {
+      bypassCache: true,
+    })({ userId: ownerA })
+    expect(initialPrincipalA?.memberships).toEqual([])
+    expect(initialPrincipalA?.activeOrganizationId).toBeNull()
 
-    // Idempotent second bootstrap call returns null
-    const orgASecond = await repoA.ensureDefaultOrganization(ownerA, 'Workspace A 2', {
-      userId: ownerA,
-    })
-    expect(orgASecond).toBeNull()
+    const orgA = await repoA.createOrganization(ownerA, { name: 'Workspace A' }, { userId: ownerA })
+    expect(orgA.membership.role).toBe('owner')
 
     const orgB = await repoB.createOrganization(ownerB, { name: 'Workspace B' }, { userId: ownerB })
-    const orgAId = orgA!.membership.organizationId
+    const orgAId = orgA.membership.organizationId
     const orgBId = orgB.membership.organizationId
 
     // Owner A cannot see Org B or its members via withRlsContext

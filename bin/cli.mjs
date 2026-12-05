@@ -23,9 +23,6 @@ const __filename = fileURLToPath(import.meta.url)
 const __dirname = dirname(__filename)
 const TEMPLATE_DIR = resolve(__dirname, '../template')
 const PLUGIN_DIR = resolve(__dirname, '../plugin')
-const CURSOR_PLUGIN_DIR = resolve(__dirname, '../plugin-cursor')
-const CURSOR_PLUGIN_NAME = 'fullstack-mvp-kit-cursor'
-const VALID_TARGETS = new Set(['antigravity', 'cursor', 'all'])
 const SYNC_KEEP_MARKER = 'fullstack-mvp:keep'
 const DEFAULT_SHADCN_PRESET = 'b3Z4MR346a'
 const REQUIRED_PLUGINS = [
@@ -124,13 +121,11 @@ ${c.bold('Options:')}
 
 ${c.bold('Plugin Subcommands:')}
   install-plugin | update-plugin (alias: plugin update)
-    --target <antigravity|cursor|all>  Editor to install/update (default: antigravity)
-                                  antigravity → plugin/ + antislop in ~/.gemini/config/plugins/
-                                  cursor      → plugin-cursor/ in ~/.cursor/plugins/local/${CURSOR_PLUGIN_NAME}
+                                  Install/update Antigravity plugin/ + antislop in ~/.gemini/config/plugins/
     --check                       Check installed vs latest GitHub version without modifying files
     --all                         Also check/update companion antislop plugin
     --force                       Reinstall even if installed version matches or exceeds remote
-    --ref <tag|branch>            Install fullstack-mvp-kit from a specific GitHub tag or branch (antigravity only)
+    --ref <tag|branch>            Install fullstack-mvp-kit from a specific GitHub tag or branch
 
 ${c.bold('Infra Sync Subcommand:')}
   sync-infra [target-dir]         Refresh scripts/setup-*.mjs, scripts/lint-*.mjs, .githooks/pre-commit and
@@ -143,11 +138,10 @@ ${c.bold('Examples:')}
   bunx github:KangAbbad/fullstack-mvp my-app
   bunx github:KangAbbad/fullstack-mvp my-app --locale en --type saas
   bunx github:KangAbbad/fullstack-mvp my-app --yes --no-global-mcp --pm bun
+  bunx github:KangAbbad/fullstack-mvp install-plugin
   bunx github:KangAbbad/fullstack-mvp update-plugin
   bunx github:KangAbbad/fullstack-mvp update-plugin --check --all
   bunx github:KangAbbad/fullstack-mvp update-plugin --ref v0.1.10-beta.2
-  bunx github:KangAbbad/fullstack-mvp install-plugin --target cursor
-  bunx github:KangAbbad/fullstack-mvp update-plugin --target all
   bunx github:KangAbbad/fullstack-mvp sync-infra ../my-app --dry-run
 `)
 }
@@ -184,7 +178,6 @@ function parseCliArgs(argv) {
     const subArgv =
       argv[0] === 'install-plugin' || argv[0] === 'update-plugin' ? argv.slice(1) : argv.slice(2)
     const cmdName = isInstallPlugin ? 'install-plugin' : 'update-plugin'
-    let target = 'antigravity'
     let checkOnly = false
     let includeAll = false
     let force = false
@@ -195,17 +188,6 @@ function parseCliArgs(argv) {
       const arg = subArgv[i]
       if (arg === '--help' || arg === '-h') {
         helpFlag = true
-      } else if (arg === '--target') {
-        const next = subArgv[++i]
-        if (!next || next.startsWith('-')) {
-          console.error(
-            c.red('Error: Missing value for --target. Use antigravity, cursor, or all.'),
-          )
-          process.exit(1)
-        }
-        target = next.trim().toLowerCase()
-      } else if (arg.startsWith('--target=')) {
-        target = arg.slice('--target='.length).trim().toLowerCase()
       } else if (arg === '--check') {
         checkOnly = true
       } else if (arg === '--all') {
@@ -232,17 +214,9 @@ function parseCliArgs(argv) {
       process.exit(1)
     }
 
-    if (!VALID_TARGETS.has(target)) {
-      console.error(
-        c.red(`Error: Unsupported target "${target}". Use antigravity, cursor, or all.`),
-      )
-      process.exit(1)
-    }
-
     return {
       command: cmdName,
       installOnly: isInstallPlugin,
-      target,
       checkOnly,
       includeAll,
       force,
@@ -754,7 +728,6 @@ function isSymlinkPath(targetPath) {
 function readPluginVersion(pluginDir) {
   const manifestCandidates = [
     join(pluginDir, '.antigravity-plugin', 'plugin.json'),
-    join(pluginDir, '.cursor-plugin', 'plugin.json'),
     join(pluginDir, 'plugin.json'),
     join(pluginDir, '.claude-plugin', 'plugin.json'),
   ]
@@ -1050,94 +1023,8 @@ async function runAntigravityPluginCommand({ installOnly, checkOnly, includeAll,
   return !hasFailure
 }
 
-function runCursorPluginCommand({ installOnly, checkOnly, force }) {
-  const cursorDestDir = join(homedir(), '.cursor', 'plugins', 'local', CURSOR_PLUGIN_NAME)
-  const ok = c.green('✓')
-
-  if (isSymlinkPath(cursorDestDir)) {
-    let target = ''
-    try {
-      target = readlinkSync(cursorDestDir)
-    } catch {
-      target = 'local directory'
-    }
-    console.log(
-      `${ok} ${c.bold(CURSOR_PLUGIN_NAME)} is symlinked locally (${c.dim(target)}). Run ${c.cyan('git pull')} in your repo instead.`,
-    )
-    return true
-  }
-
-  const installed = existsSync(cursorDestDir)
-  const installedVersion = installed ? readPluginVersion(cursorDestDir) : null
-  const bundledVersion = existsSync(CURSOR_PLUGIN_DIR) ? readPluginVersion(CURSOR_PLUGIN_DIR) : null
-
-  if (checkOnly) {
-    if (!installed) {
-      console.log(
-        `${c.yellow('!')} ${c.bold(CURSOR_PLUGIN_NAME)} is not installed (bundled: ${bundledVersion ? `v${bundledVersion}` : 'unknown'}).`,
-      )
-      console.log(
-        `  Run: ${c.cyan('bunx github:KangAbbad/fullstack-mvp install-plugin --target cursor')}`,
-      )
-    } else if (
-      installedVersion &&
-      bundledVersion &&
-      compareSemver(installedVersion, bundledVersion) === -1
-    ) {
-      console.log(
-        `${c.yellow('!')} ${c.bold(CURSOR_PLUGIN_NAME)} update available: v${installedVersion} → v${bundledVersion}`,
-      )
-      console.log(
-        `  Run: ${c.cyan('bunx github:KangAbbad/fullstack-mvp update-plugin --target cursor')}`,
-      )
-    } else {
-      console.log(
-        `${ok} ${c.bold(CURSOR_PLUGIN_NAME)} is up to date (${installedVersion ? `v${installedVersion}` : 'installed'}).`,
-      )
-    }
-    return true
-  }
-
-  if (!existsSync(CURSOR_PLUGIN_DIR)) {
-    console.error(
-      `${c.red('✗')} Bundled Cursor plugin directory not found at ${c.dim(CURSOR_PLUGIN_DIR)}.`,
-    )
-    return false
-  }
-
-  if (installed && !force && installedVersion && bundledVersion) {
-    if (compareSemver(installedVersion, bundledVersion) >= 0) {
-      console.log(
-        `${ok} ${c.bold(CURSOR_PLUGIN_NAME)} is already up to date (v${installedVersion}).`,
-      )
-      return true
-    }
-  }
-
-  if (installed) {
-    rmSync(cursorDestDir, { recursive: true, force: true })
-  }
-  mkdirSync(dirname(cursorDestDir), { recursive: true })
-  cpSync(CURSOR_PLUGIN_DIR, cursorDestDir, { recursive: true })
-  const finalVersion = readPluginVersion(cursorDestDir) ?? bundledVersion
-  const versionInfo = finalVersion ? ` (v${finalVersion})` : ''
-  const verb = installed && !installOnly ? 'Updated' : installed ? 'Reinstalled' : 'Installed'
-  console.log(
-    `${ok} ${verb} Cursor plugin ${c.bold(CURSOR_PLUGIN_NAME)}${versionInfo} → ${c.dim(cursorDestDir)}`,
-  )
-  return true
-}
-
 async function runPluginCommand(opts) {
-  let ok = true
-  if (opts.target === 'antigravity' || opts.target === 'all') {
-    const agyOk = await runAntigravityPluginCommand(opts)
-    if (!agyOk) ok = false
-  }
-  if (opts.target === 'cursor' || opts.target === 'all') {
-    const cursorOk = runCursorPluginCommand(opts)
-    if (!cursorOk) ok = false
-  }
+  const ok = await runAntigravityPluginCommand(opts)
   if (!ok) {
     process.exit(1)
   }

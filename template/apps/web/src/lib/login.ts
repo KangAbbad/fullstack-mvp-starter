@@ -1,7 +1,7 @@
 import { getMessages, resolveLocale, type AppLocale } from '@starter/shared/i18n'
 import { z } from 'zod/v4-mini'
 
-const authUiCatalog = {
+export const authUiCatalog = {
   id: {
     invalidEmail: 'Masukkan email yang valid',
     passwordMin: 'Kata sandi minimal 8 karakter',
@@ -9,14 +9,16 @@ const authUiCatalog = {
     credentials: 'Email atau kata sandi tidak cocok.',
     network: 'Tidak bisa menghubungi server. Coba lagi.',
     expired: 'Sesi Anda sudah berakhir. Masuk kembali.',
-    config: 'Layanan masuk belum terkonfigurasi. Hubungi administrator.',
+    config: 'Layanan autentikasi belum terkonfigurasi. Hubungi administrator.',
     unknown: 'Tidak bisa masuk. Coba lagi.',
     profile: 'Tidak bisa memuat profil. Coba lagi.',
     profileUnavailable: 'Profil pengguna belum tersedia saat ini. Coba lagi nanti.',
     forbidden: 'Anda tidak punya akses untuk sumber daya ini.',
     signupSuccess: 'Akun dibuat. Periksa email Anda untuk konfirmasi sebelum masuk.',
+    signupFailed: 'Tidak bisa membuat akun. Coba lagi.',
     forgotSent:
       'Jika email tersebut terdaftar, kami telah mengirim tautan untuk mengatur ulang kata sandi.',
+    forgotFailed: 'Tidak bisa mengirim tautan atur ulang kata sandi. Coba lagi.',
     resetSuccess: 'Kata sandi berhasil diperbarui. Silakan masuk kembali.',
     resetInvalid: 'Tautan atur ulang tidak valid atau sudah kedaluwarsa. Minta tautan baru.',
     updateEmailFailed: 'Gagal memperbarui email autentikasi.',
@@ -68,13 +70,15 @@ const authUiCatalog = {
     credentials: 'Email or password does not match.',
     network: 'Cannot reach the server. Try again.',
     expired: 'Your session has ended. Sign in again.',
-    config: 'Sign-in is not configured. Contact your administrator.',
+    config: 'Authentication is not configured. Contact your administrator.',
     unknown: 'Unable to sign in. Try again.',
     profile: 'Unable to load profile. Try again.',
     profileUnavailable: 'User profile is not available right now. Try again later.',
     forbidden: 'You do not have access to this resource.',
     signupSuccess: 'Account created. Check your email to confirm before signing in.',
+    signupFailed: 'Unable to create account. Try again.',
     forgotSent: 'If that email is registered, we have sent a link to reset your password.',
+    forgotFailed: 'Unable to send password reset link. Try again.',
     resetSuccess: 'Password updated successfully. Please sign in again.',
     resetInvalid: 'The reset link is invalid or has expired. Request a new link.',
     updateEmailFailed: 'Failed to update the authentication email.',
@@ -165,26 +169,46 @@ export const LoginFailureKindDTOSchema = z.union([
 
 export type LoginFailureKind = z.infer<typeof LoginFailureKindDTOSchema>
 
-export function loginFailureMessage(kind: LoginFailureKind) {
+export type AuthFailureContext = 'login' | 'signup' | 'forgot' | 'reset'
+
+export function authFailureMessage(
+  kind: LoginFailureKind,
+  context: AuthFailureContext = 'login',
+): string {
   if (kind === 'credentials') return loginCopy.credentials
   if (kind === 'network') return loginCopy.network
   if (kind === 'config') return loginCopy.config
   if (kind === 'rateLimit') return loginCopy.rateLimit
   if (kind === 'validation') return loginCopy.validation
+  if (context === 'signup') return authUi.signupFailed
+  if (context === 'forgot') return authUi.forgotFailed
+  if (context === 'reset') return authUi.resetInvalid
   return loginCopy.unknown
+}
+
+export function loginFailureMessage(kind: LoginFailureKind) {
+  return authFailureMessage(kind, 'login')
 }
 
 export class LoginError extends Error {
   readonly kind: LoginFailureKind
 
-  constructor(kind: LoginFailureKind) {
-    super(loginFailureMessage(kind))
+  constructor(kind: LoginFailureKind, message?: string) {
+    super(message ?? loginFailureMessage(kind))
     this.name = 'LoginError'
     this.kind = kind
   }
 }
 
 const RATE_LIMIT_CODES = ['over_email_send_rate_limit', 'over_request_rate_limit', 'rate_limited']
+const CONFIG_ERROR_CODES = ['config', 'auth_config_missing']
+const CONFIG_MESSAGE_FRAGMENTS = [
+  'not configured',
+  'not fully configured',
+  'belum terkonfigurasi',
+  'konfigurasi autentikasi',
+  'konfigurasi',
+]
 
 export function isRateLimitSignal(error: {
   message?: string
@@ -196,12 +220,21 @@ export function isRateLimitSignal(error: {
   return RATE_LIMIT_CODES.some((code) => haystack.includes(code))
 }
 
+export function isAuthConfigSignal(error: { message?: string; code?: string }): boolean {
+  const code = error.code?.trim().toLowerCase()
+  if (code && CONFIG_ERROR_CODES.includes(code)) return true
+  const message = (error.message ?? '').toLowerCase()
+  return CONFIG_MESSAGE_FRAGMENTS.some((fragment) => message.includes(fragment))
+}
+
 export function classifyLoginError(
   error: { message?: string; status?: number; code?: string } | null | undefined,
 ) {
   if (!error) return 'unknown' satisfies LoginFailureKind
   if (isRateLimitSignal(error)) return 'rateLimit' satisfies LoginFailureKind
-  if (error.status === 503) return 'config' satisfies LoginFailureKind
+  if (error.status === 503) {
+    return (isAuthConfigSignal(error) ? 'config' : 'network') satisfies LoginFailureKind
+  }
   const message = (error.message ?? '').toLowerCase()
   if (
     message.includes('failed to fetch') ||
@@ -297,7 +330,9 @@ export function authFieldErrors(error: z.core.$ZodError): AuthFieldErrors {
 
 export const authFlowCopy = {
   signupSuccess: authUi.signupSuccess,
+  signupFailed: authUi.signupFailed,
   forgotSent: authUi.forgotSent,
+  forgotFailed: authUi.forgotFailed,
   resetSuccess: authUi.resetSuccess,
   resetInvalid: authUi.resetInvalid,
 } as const

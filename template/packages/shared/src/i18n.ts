@@ -50,7 +50,6 @@ const id = {
     notFound: 'Organisasi tidak ditemukan.',
     nameRequired: 'Nama organisasi wajib diisi.',
     nameTooLong: 'Nama organisasi maksimal 120 karakter.',
-    defaultWorkspaceName: 'Ruang Kerja Pribadi',
   },
   shell: {
     users: 'Pengguna',
@@ -98,7 +97,6 @@ const en: Dict = {
     notFound: 'Organization not found.',
     nameRequired: 'Organization name is required.',
     nameTooLong: 'Organization name must be at most 120 characters.',
-    defaultWorkspaceName: 'Personal Workspace',
   },
   shell: {
     users: 'Users',

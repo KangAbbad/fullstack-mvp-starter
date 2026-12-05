@@ -33,14 +33,6 @@ export function createDrizzleRepository(
       if (!result) throw new Error('Organization bootstrap returned no result')
       return result
     },
-    ensureDefaultOrganization: async (userId, name, actor) =>
-      bootstrapOrganization({
-        db,
-        userId,
-        input: { name },
-        actor,
-        onlyWhenNoMembership: true,
-      }),
     getUserAvatar: async (userId) => findUserAvatarById({ db, principal: principalOf(), userId }),
     getOrganizationMemberAvatar: async (organizationId, userId) =>
       findMemberAvatarByUser({ db, principal: principalOf(), organizationId, userId }),

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { proxyToApi, resolveProxyApiOrigin } from './api'
+import { isMissingLocalServiceBindingResponse, proxyToApi, resolveProxyApiOrigin } from './api'
 import { fetchSsrBootstrap } from './ssr-data'
 
 const originalEnv = { ...process.env }
@@ -287,5 +287,137 @@ describe('proxy API_ORIGIN resolution', () => {
     expect(res.status).toBe(200)
     expect(fetchSpy).toHaveBeenCalledTimes(1)
     expect(await res.json()).toEqual({ target: 'http://127.0.0.1:4200/health?verbose=1' })
+  })
+
+  it('detects Miniflare missing local Service Binding 503 text/plain responses only', () => {
+    expect(
+      isMissingLocalServiceBindingResponse(
+        new Response(null, {
+          status: 503,
+          headers: { 'Content-Type': 'text/plain; charset=UTF-8' },
+        }),
+        'Worker "starter-app-api" not found.\n',
+      ),
+    ).toBe(true)
+    expect(
+      isMissingLocalServiceBindingResponse(
+        new Response(null, { status: 503, headers: { 'Content-Type': 'application/json' } }),
+        'Worker "starter-app-api" not found.',
+      ),
+    ).toBe(false)
+    expect(
+      isMissingLocalServiceBindingResponse(
+        new Response(null, { status: 503, headers: { 'Content-Type': 'text/plain' } }),
+        'Service temporarily unavailable',
+      ),
+    ).toBe(false)
+    expect(
+      isMissingLocalServiceBindingResponse(
+        new Response(null, { status: 502, headers: { 'Content-Type': 'text/plain' } }),
+        'Worker "starter-app-api" not found.',
+      ),
+    ).toBe(false)
+  })
+
+  it('falls back to API_ORIGIN / localhost:3761 when Service Binding returns 503 Worker not found', async () => {
+    delete process.env.API_ORIGIN
+    const bindingFetch = vi.fn(
+      async () =>
+        new Response('Worker "starter-app-api" not found.', {
+          status: 503,
+          headers: { 'Content-Type': 'text/plain; charset=UTF-8' },
+        }),
+    )
+    const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const target =
+        typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+      const bodyText =
+        init?.body instanceof ArrayBuffer ? new TextDecoder().decode(init.body) : undefined
+      return Response.json({ target, method: init?.method, bodyText })
+    })
+    vi.stubGlobal('fetch', fetchSpy)
+
+    const res = await proxyToApi({
+      request: new Request('http://localhost:3760/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: 'sari@example.com', password: 'password12' }),
+      }),
+      apiBindingOverride: { fetch: bindingFetch as typeof fetch },
+    })
+
+    expect(bindingFetch).toHaveBeenCalledTimes(1)
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({
+      target: 'http://localhost:3761/auth/login',
+      method: 'POST',
+      bodyText: JSON.stringify({ email: 'sari@example.com', password: 'password12' }),
+    })
+  })
+
+  it('falls back in fetchSsrBootstrap when Service Binding returns 503 Worker not found', async () => {
+    process.env.API_ORIGIN = 'http://127.0.0.1:4300/'
+    const bindingFetch = vi.fn(
+      async () =>
+        new Response('Worker "starter-app-api" not found.', {
+          status: 503,
+          headers: { 'Content-Type': 'text/plain' },
+        }),
+    )
+    const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
+      const target =
+        typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+      expect(target).toBe('http://127.0.0.1:4300/me')
+      return new Response(JSON.stringify({ error: 'unauthorized' }), { status: 401 })
+    })
+    vi.stubGlobal('fetch', fetchSpy)
+
+    const res = await fetchSsrBootstrap({
+      request: new Request('http://localhost:3760/dashboard', {
+        method: 'GET',
+        headers: { cookie: 'starter_app_access=local-acc' },
+      }),
+      apiBindingOverride: { fetch: bindingFetch as typeof fetch },
+    })
+
+    expect(bindingFetch).toHaveBeenCalledTimes(1)
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
+    expect(res).toEqual({ me: null })
+  })
+
+  it('passes through genuine JSON 503 and non-matching text/plain 503 without fallback', async () => {
+    const configPayload = { code: 'config', error: 'Authentication is not fully configured.' }
+    const bindingFetch = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(configPayload), {
+          status: 503,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response('Database maintenance in progress', {
+          status: 503,
+          headers: { 'Content-Type': 'text/plain' },
+        }),
+      )
+    const fetchSpy = vi.fn()
+    vi.stubGlobal('fetch', fetchSpy)
+
+    const jsonRes = await proxyToApi({
+      request: new Request('http://localhost:3760/api/auth/login', { method: 'POST' }),
+      apiBindingOverride: { fetch: bindingFetch as typeof fetch },
+    })
+    expect(jsonRes.status).toBe(503)
+    expect(await jsonRes.json()).toEqual(configPayload)
+
+    const textRes = await proxyToApi({
+      request: new Request('http://localhost:3760/api/health', { method: 'GET' }),
+      apiBindingOverride: { fetch: bindingFetch as typeof fetch },
+    })
+    expect(textRes.status).toBe(503)
+    expect(await textRes.text()).toBe('Database maintenance in progress')
+    expect(fetchSpy).not.toHaveBeenCalled()
   })
 })

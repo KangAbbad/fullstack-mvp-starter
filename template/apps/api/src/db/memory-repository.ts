@@ -151,12 +151,6 @@ export function createMemoryRepository(seed?: {
       return createOrganizationFor(userId, input.name.trim(), actor)
     },
 
-    async ensureDefaultOrganization(userId, name, actor) {
-      const hasMembership = [...members.values()].some((m) => m.userId === userId)
-      if (hasMembership) return null
-      return createOrganizationFor(userId, name, actor)
-    },
-
     async getUserAvatar(userId) {
       return users.get(userId) ?? null
     },
